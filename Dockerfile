@@ -9,32 +9,13 @@ RUN git clone --depth 1 https://github.com/DaianaDiMorais-01/CursoAIOX.git .
 # Patch next.config.js to use standalone output
 RUN sed -i 's/const nextConfig = {/const nextConfig = {\n  output: "standalone",/' next.config.js
 
-# Fix: Create a client component that forces traditional navigation
-# The Next.js App Router client-side router doesn't initialize properly in Docker
-RUN cat > app/NavFix.tsx << 'NAVFIX'
-'use client';
-import { useEffect } from 'react';
-export function NavFix() {
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      const anchor = (e.target as HTMLElement).closest('a[href]') as HTMLAnchorElement | null;
-      if (anchor && anchor.href && anchor.href.startsWith(window.location.origin)) {
-        e.preventDefault();
-        e.stopPropagation();
-        window.location.href = anchor.href;
-      }
-    };
-    document.addEventListener('click', handler, true);
-    return () => document.removeEventListener('click', handler, true);
-  }, []);
-  return null;
-}
-NAVFIX
+# Fix: Create NavFix component that forces traditional page navigation
+# The Next.js App Router client-side router fails to initialize in Docker
+RUN printf "'use client';\nimport { useEffect } from 'react';\nexport function NavFix() {\n  useEffect(() => {\n    const handler = (e: MouseEvent) => {\n      const a = (e.target as HTMLElement).closest('a[href]') as HTMLAnchorElement | null;\n      if (a && a.href && a.href.startsWith(window.location.origin)) {\n        e.preventDefault();\n        e.stopPropagation();\n        window.location.href = a.href;\n      }\n    };\n    document.addEventListener('click', handler, true);\n    return () => document.removeEventListener('click', handler, true);\n  }, []);\n  return null;\n}\n" > app/NavFix.tsx
 
-# Inject NavFix into layout.tsx
+# Inject NavFix import and component into layout.tsx
 RUN sed -i "1s|^|import { NavFix } from './NavFix';\n|" app/layout.tsx
-RUN sed -i 's|<body|<body><NavFix /><div style={{display:"contents"}}|' app/layout.tsx
-RUN sed -i 's|</body>|</div></body>|' app/layout.tsx
+RUN sed -i 's|{children}|<NavFix />{children}|' app/layout.tsx
 
 RUN npm install
 
