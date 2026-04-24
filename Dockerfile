@@ -6,23 +6,24 @@ RUN apk add --no-cache git
 
 RUN git clone --depth 1 https://github.com/DaianaDiMorais-01/CursoAIOX.git .
 
+# Patch next.config.js to use standalone output (required for proper Docker deployment)
+RUN sed -i 's/const nextConfig = {/const nextConfig = {\n  output: "standalone",/' next.config.js
+
 RUN npm install
 
 RUN npm run build
 
-# Runtime stage
+# Runtime stage - use standalone output
 FROM node:20-alpine
 
 WORKDIR /app
 
 ENV NODE_ENV=production
 
-COPY --from=builder /app/package.json ./
-RUN npm install --omit=dev
-
-COPY --from=builder /app/.next ./.next
+# Standalone output includes all necessary dependencies
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/next.config.js ./
 
 # Content directories (read at runtime via fs.readFileSync in lib/lessons.ts)
 COPY --from=builder /app/Bootcamp ./Bootcamp
@@ -34,4 +35,7 @@ USER nextjs
 
 EXPOSE 3000
 
-CMD ["npm", "start"]
+ENV HOSTNAME="0.0.0.0"
+ENV PORT=3000
+
+CMD ["node", "server.js"]
